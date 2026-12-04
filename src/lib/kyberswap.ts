@@ -3,6 +3,9 @@ import type { EnrichedB20Stock, SwapCalldataResult } from "./types";
 
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const KYBER_BASE_API = "https://aggregator-api.kyberswap.com/base/api/v1";
+// Self-chosen, no signup: KyberSwap uses it to attribute our quotes and swaps.
+const KYBER_CLIENT_ID = "darknav-agent";
+const KYBER_HEADERS = { "User-Agent": "DarkNAV-Agent/0.1", "X-Client-Id": KYBER_CLIENT_ID };
 
 interface KyberRouteSummary {
   amountOut?: string;
@@ -31,7 +34,7 @@ export async function buildGuardedKyberSwap(params: {
 
   const routeUrl = `${KYBER_BASE_API}/routes?tokenIn=${BASE_USDC}&tokenOut=${stock.contractAddress}&amountIn=${amountInRaw}`;
   const routeRes = await fetch(routeUrl, {
-    headers: { "User-Agent": "DarkNAV-Agent/0.1" },
+    headers: KYBER_HEADERS,
     signal: AbortSignal.timeout(8_000),
   });
   if (!routeRes.ok) {
@@ -63,14 +66,12 @@ export async function buildGuardedKyberSwap(params: {
   if (senderAddress) {
     const buildRes = await fetch(`${KYBER_BASE_API}/route/build`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "DarkNAV-Agent/0.1",
-      },
+      headers: { ...KYBER_HEADERS, "Content-Type": "application/json" },
       body: JSON.stringify({
         routeSummary,
         sender: senderAddress,
         recipient: senderAddress,
+        source: KYBER_CLIENT_ID,
         slippageTolerance: 100, // 1.00% max slippage guardrail
       }),
       signal: AbortSignal.timeout(8_000),
