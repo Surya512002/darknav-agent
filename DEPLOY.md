@@ -52,7 +52,7 @@ Paste a printed tx hash into Tab 3 → *Verify*. Expect `valid: true` and your `
 gh repo create darknav-agent --public --source . --push
 ```
 
-Secrets for the 6-hour workflow (each prompts for the value, so nothing lands in shell history):
+The 6-hour schedule is a dry run; only a manual *Run workflow* commits onchain. Secrets for it (each prompts for the value, so nothing lands in shell history):
 
 ```powershell
 gh secret set AGENT_PRIVATE_KEY
@@ -77,12 +77,15 @@ Import the GitHub repo at vercel.com/new, then add these Environment Variables (
 | `NEXT_PUBLIC_BUILDER_CODE` | your `bc_...` |
 | `AGENT_WALLET_ADDRESS` | burner address (also the x402 `payTo`) |
 | `DARKNAV_ORACLE_LOG_ADDRESS` | from step 3 |
+| `GEMINI_API_KEY` | optional, AI-written dossier summaries (mark Sensitive) |
 | `AGENT_PRIVATE_KEY` | burner key (mark Sensitive) |
 | `CRON_SECRET` | random string, command below (mark Sensitive) |
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
+
+Paid x402 calls are settled by this wallet, so it needs `AGENT_PRIVATE_KEY` and a little Base ETH.
 
 Without `CRON_SECRET` the cron endpoint returns 401 whenever a private key is set.
 

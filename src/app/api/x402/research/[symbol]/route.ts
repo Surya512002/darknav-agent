@@ -6,6 +6,7 @@ import { getEnrichedUniverse } from "@/lib/universe";
 import { evaluateX402Gate } from "@/lib/x402";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(
   req: NextRequest,

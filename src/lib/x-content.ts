@@ -120,7 +120,7 @@ DarkNAV Agent can now charge other agents via x402 Machine-to-Machine USDC micro
 • GET /api/x402/catalog (service discovery manifest)
 • GET /api/x402/research/{symbol} ($0.01 USDC)
 • GET /api/x402/spreads ($0.02 USDC)
-• Real onchain Base USDC Transfer log verification + txHash replay protection
+• Standard x402 exact scheme: signed USDC authorization, settled onchain on Base
 
 Live right now: ${antcLine} | ${spcxLine}
 #BuildInPublic #StocksMaxxing`,
@@ -180,7 +180,7 @@ Full universe stress test complete across all ${stats.totalTokens} Coinbase B20 
 How DarkNAV Agent runs end-to-end at $0 infra cost:
 • Coinbase Tokenized Stocks API + Base Mainnet RPC (free, no keys)
 • KyberSwap Base DEX routing + DexScreener liquidity telemetry (free)
-• Vercel daily cron + 6h GitHub Actions loop (free; only gas costs)
+• Vercel daily cron + 6h GitHub Actions dry-run check (free; only gas costs)
 • Non-custodial browser execution with ERC-8021 Builder Codes
 
 #BuildInPublic #StocksMaxxing`,

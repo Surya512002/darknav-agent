@@ -12,12 +12,34 @@ import { buildSpreadReport } from "../src/lib/spread-scanner";
 import { buildSectorBenchmarks, computeCompValuationAnchor } from "../src/lib/comp-valuation";
 import { buildSecFilingUrl, isMatchingSecEntity } from "../src/lib/catalysts";
 import { INDEX_TO_VERDICT, VERDICT_INDEX } from "../src/lib/oracle-abi";
-import { buildX402Challenge, parseX402PaymentHeader, verifyX402UsdcPayment } from "../src/lib/x402";
+import { buildX402Challenge, parseX402PaymentHeader, settleX402Payment } from "../src/lib/x402";
+import { usesOnlyKnownNumbers } from "../src/lib/research-agent";
 import { errorMessage } from "../src/lib/api";
 import { getConfiguredBuilderCode } from "../src/lib/builder-code";
 import { isAuthorizedCronRequest } from "../src/lib/autonomous-runner";
 import { currentCampaignDay, generateDailyXPost } from "../src/lib/x-content";
 import type { EnrichedB20Stock } from "../src/lib/types";
+
+const paymentHeader = (overrides: Record<string, unknown> = {}) =>
+  Buffer.from(
+    JSON.stringify({
+      x402Version: 1,
+      scheme: "exact",
+      network: "base",
+      payload: {
+        signature: "0x" + "11".repeat(65),
+        authorization: {
+          from: "0x3333333333333333333333333333333333333333",
+          to: "0x1111111111111111111111111111111111111111",
+          value: "10000",
+          validAfter: "0",
+          validBefore: "9999999999",
+          nonce: "0x" + "ab".repeat(32),
+        },
+      },
+      ...overrides,
+    })
+  ).toString("base64");
 
 test("ERC-8021 Builder Code roundtrip encoding and decoding", () => {
   const suffix = encodeBuilderCodeSuffix("bc_darknav");
@@ -246,7 +268,7 @@ test("Comp valuation anchor weights peers by liquidity and computes sector bench
   assert.equal(sectors[0].weightedChange24hPct, 4.0);
 });
 
-test("x402 builds strict HTTP 402 challenges and parses txHash / JSON / base64 headers", () => {
+test("x402 builds strict HTTP 402 challenges and parses signed payment headers", () => {
   const challenge = buildX402Challenge({
     resource: "/api/x402/research/ANTc",
     description: "Anthropic dossier",
@@ -257,20 +279,10 @@ test("x402 builds strict HTTP 402 challenges and parses txHash / JSON / base64 h
   assert.equal(challenge.accepts[0].maxAmountRequired, "10000");
   assert.equal(challenge.accepts[0].network, "base");
 
-  const sampleHash = "0x" + "ab".repeat(32);
-  assert.deepEqual(parseX402PaymentHeader(sampleHash), {
-    txHash: sampleHash as `0x${string}`,
-    network: "base",
-  });
-
-  const b64 = Buffer.from(
-    JSON.stringify({ network: "base-sepolia", payload: { txHash: sampleHash } })
-  ).toString("base64");
-  assert.deepEqual(parseX402PaymentHeader(b64), {
-    txHash: sampleHash as `0x${string}`,
-    network: "base-sepolia",
-  });
-
+  const parsed = parseX402PaymentHeader(paymentHeader());
+  assert.equal(parsed?.value, BigInt(10000));
+  assert.equal(parseX402PaymentHeader(paymentHeader({ network: "base-sepolia" })), null);
+  assert.equal(parseX402PaymentHeader("0x" + "ab".repeat(32)), null); // bare tx hashes no longer pay
   assert.equal(parseX402PaymentHeader("invalid-header"), null);
 });
 
@@ -337,16 +349,21 @@ test("Hardening: SPV filings rejected, errors redacted, x402 refuses testnet and
   );
   assert.equal(isMatchingSecEntity("NVIDIA CORP  (NVDA)  (CIK 0001045810)", "NVIDIA Corporation"), true);
   assert.equal(errorMessage(new Error("boom https://rpc.example/v2/KEY\nstack"), "x"), "boom [url]");
-  const hash = "0x" + "cd".repeat(32);
-  const sepolia = await verifyX402UsdcPayment(
-    JSON.stringify({ txHash: hash, network: "base-sepolia" }),
-    BigInt(1),
-    "0x1111111111111111111111111111111111111111"
-  );
-  assert.equal(sepolia.verified, false);
-  const unset = await verifyX402UsdcPayment(hash, BigInt(1), "0x000000000000000000000000000000000000dEaD");
-  assert.equal(unset.verified, false);
+  const payTo = "0x1111111111111111111111111111111111111111";
+  const reason = async (header: string, to = payTo, min = 10000) =>
+    (await settleX402Payment(header, BigInt(min), to)).reason ?? "";
+  assert.match(await reason(paymentHeader(), "0x000000000000000000000000000000000000dEaD"), /AGENT_WALLET_ADDRESS/);
+  assert.match(await reason(paymentHeader(), "0x2222222222222222222222222222222222222222"), /wrong address/);
+  assert.match(await reason(paymentHeader(), payTo, 20000), /below the price/);
+  delete process.env.AGENT_PRIVATE_KEY;
+  assert.match(await reason(paymentHeader()), /AGENT_PRIVATE_KEY/);
   assert.equal(getConfiguredBuilderCode("bad code; <x>"), getConfiguredBuilderCode());
   const universe = [] as EnrichedB20Stock[];
   assert.equal(planBasketFromPrompt("Build a $150 Pre-IPO AI basket", 150, universe).blockedLegs[1].symbol, "SPCXc");
+});
+
+test("LLM summaries with numbers absent from the facts are rejected", () => {
+  const facts = "DEX spot $116.84, depth $111,269, spread -0.06%";
+  assert.equal(usesOnlyKnownNumbers("Spot $116.84 with $111269 depth (-0.06%)", facts), true);
+  assert.equal(usesOnlyKnownNumbers("Spot is about $117", facts), false);
 });

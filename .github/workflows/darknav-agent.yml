@@ -22,7 +22,8 @@ jobs:
         env:
           BASE_NETWORK: ${{ vars.BASE_NETWORK || 'base' }}
           COMMIT_TICKERS: ${{ vars.COMMIT_TICKERS || 'ANTc,SPCXc' }}
-          AGENT_PRIVATE_KEY: ${{ secrets.AGENT_PRIVATE_KEY }}
+          # Scheduled runs stay dry-run (the Vercel cron is the only automatic committer).
+          AGENT_PRIVATE_KEY: ${{ github.event_name == 'workflow_dispatch' && secrets.AGENT_PRIVATE_KEY || '' }}
           DARKNAV_ORACLE_LOG_ADDRESS: ${{ secrets.DARKNAV_ORACLE_LOG_ADDRESS }}
           NEXT_PUBLIC_BUILDER_CODE: ${{ secrets.NEXT_PUBLIC_BUILDER_CODE }}
           BASE_MAINNET_RPC_URL: https://mainnet.base.org

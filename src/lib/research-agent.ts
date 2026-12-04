@@ -129,6 +129,17 @@ function buildDeterministicNarrative(
   ].join("\n\n");
 }
 
+/** True only if every number in the model's text appears verbatim in the verified facts. */
+export function usesOnlyKnownNumbers(text: string, facts: string): boolean {
+  const numbers = (s: string) => s.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(\.\d+)?/g) ?? [];
+  const known = new Set(numbers(facts));
+  return numbers(text).every((n) => known.has(n));
+}
+
+// The number check cannot catch a real figure used in the wrong place, so the source data (with its compliance line) always follows.
+const withVerifiedData = (summary: string, verified: string) =>
+  `AI summary:\n${summary}\n\nVerified data:\n\n${verified}`;
+
 async function tryOptionalFreeLlmSynthesis(
   fallbackNarrative: string,
   stock: EnrichedB20Stock,
@@ -140,7 +151,7 @@ async function tryOptionalFreeLlmSynthesis(
     return { narrative: fallbackNarrative, enhanced: false };
   }
 
-  const prompt = `You are DarkNAV Agent on Base. Summarize this verified onchain data for ${stock.name} (${stock.symbol}) in 3 crisp bullet points (no invented numbers, include non-US & non-shareholder-rights caveat):\nHeadline: ${headline}\nFacts:\n${fallbackNarrative}`;
+  const prompt = `You are DarkNAV Agent on Base. Summarize this verified onchain data for ${stock.name} (${stock.symbol}) in exactly 3 crisp bullet points with no intro line (plain text, no markdown; copy numbers exactly as written and never round or compute new ones; do not add a compliance caveat, one is appended automatically):\nHeadline: ${headline}\nFacts:\n${fallbackNarrative}`;
 
   try {
     if (groqKey) {
@@ -163,16 +174,16 @@ async function tryOptionalFreeLlmSynthesis(
           choices?: Array<{ message?: { content?: string } }>;
         };
         const text = json.choices?.[0]?.message?.content?.trim();
-        if (text) return { narrative: `${text}\n\n${COMPLIANCE_LINE}`, enhanced: true };
+        if (text && usesOnlyKnownNumbers(text, prompt)) return { narrative: withVerifiedData(text, fallbackNarrative), enhanced: true };
       }
     }
 
     if (geminiKey) {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
           }),
@@ -184,7 +195,7 @@ async function tryOptionalFreeLlmSynthesis(
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
         const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) return { narrative: `${text}\n\n${COMPLIANCE_LINE}`, enhanced: true };
+        if (text && usesOnlyKnownNumbers(text, prompt)) return { narrative: withVerifiedData(text, fallbackNarrative), enhanced: true };
       }
     }
   } catch {

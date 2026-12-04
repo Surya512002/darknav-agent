@@ -6,9 +6,11 @@ import { getEnrichedUniverse } from "@/lib/universe";
 import { evaluateX402Gate } from "@/lib/x402";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
+    const { items } = await getEnrichedUniverse();
     const priceUsdc = "0.02";
     const gate = await evaluateX402Gate(req, {
       description: "DarkNAV Live Base B20 & Pre-IPO DEX-vs-NAV Spread Scanner",
@@ -18,7 +20,6 @@ export async function GET(req: NextRequest) {
       return gate.challengeResponse;
     }
 
-    const { items } = await getEnrichedUniverse();
     const report = buildSpreadReport(items);
     return NextResponse.json(
       {

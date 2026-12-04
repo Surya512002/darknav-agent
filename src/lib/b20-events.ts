@@ -1,13 +1,13 @@
-import { createPublicClient, http, parseAbiItem } from "viem";
+import { createPublicClient, http, parseAbi } from "viem";
 import { base } from "viem/chains";
 import type { CatalystItem } from "./types";
 
-const ANNOUNCEMENT_EVENT = parseAbiItem(
-  "event Announcement(bytes32 indexed id, string description, string uri)"
-);
-const MULTIPLIER_EVENT = parseAbiItem(
-  "event UIMultiplierUpdated(uint256 newMultiplier, uint256 effectiveAtTimestamp)"
-);
+// Signatures from base/base-std (IB20Asset, IERC8056).
+const B20_EVENTS = parseAbi([
+  "event Announcement(address indexed caller, string id, string description, string uri)",
+  "event MultiplierUpdated(uint256 multiplier)",
+  "event UIMultiplierUpdated(uint256 oldMultiplier, uint256 newMultiplier, uint256 effectiveAtTimestamp)",
+]);
 
 export async function fetchRecentB20Events(
   contractAddress: string,
@@ -28,7 +28,7 @@ export async function fetchRecentB20Events(
       Array.from({ length: 6 }, (_, i) =>
         client.getLogs({
           address: contractAddress as `0x${string}`,
-          events: [ANNOUNCEMENT_EVENT, MULTIPLIER_EVENT],
+          events: B20_EVENTS,
           fromBlock: latest - span * BigInt(i + 1) + BigInt(1),
           toBlock: latest - span * BigInt(i),
         })
@@ -36,7 +36,9 @@ export async function fetchRecentB20Events(
     );
     const logs = chunks.reverse().flatMap((c) => (c.status === "fulfilled" ? c.value : []));
     const announcements = logs.flatMap((l) => (l.eventName === "Announcement" ? [l] : []));
-    const multUpdates = logs.flatMap((l) => (l.eventName === "UIMultiplierUpdated" ? [l] : []));
+    const multUpdates = logs.flatMap((l) =>
+      l.eventName === "MultiplierUpdated" || l.eventName === "UIMultiplierUpdated" ? [l] : []
+    );
 
     for (const log of announcements.slice(-2)) {
       const desc = log.args.description || "Issuer corporate action announcement";
@@ -52,16 +54,17 @@ export async function fetchRecentB20Events(
     }
 
     for (const log of multUpdates.slice(-2)) {
-      const mult = log.args.newMultiplier
-        ? (Number(log.args.newMultiplier) / 1e18).toFixed(6)
-        : "updated";
-      const eff = log.args.effectiveAtTimestamp
-        ? new Date(Number(log.args.effectiveAtTimestamp) * 1000).toISOString()
-        : null;
+      const scheduled = log.eventName === "UIMultiplierUpdated";
+      const raw = scheduled ? log.args.newMultiplier : log.args.multiplier;
+      const mult = raw ? (Number(raw) / 1e18).toFixed(6) : "updated";
+      const eff =
+        scheduled && log.args.effectiveAtTimestamp
+          ? new Date(Number(log.args.effectiveAtTimestamp) * 1000).toISOString()
+          : null;
       out.push({
         source: "B20_ANNOUNCEMENT",
-        title: `Scheduled ERC-8056 Multiplier Update (${mult}x)`,
-        summary: `Onchain UIMultiplierUpdated emitted for ${symbol}. Effective ${eff || "on schedule"}.`,
+        title: `${scheduled ? "Scheduled ERC-8056 " : ""}Multiplier Update (${mult}x)`,
+        summary: `Onchain ${log.eventName} emitted for ${symbol}.${eff ? ` Effective ${eff}.` : ""}`,
         timestamp: eff,
         url: `https://basescan.org/tx/${log.transactionHash}`,
       });
