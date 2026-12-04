@@ -78,6 +78,7 @@ Import the GitHub repo at vercel.com/new, then add these Environment Variables (
 | `AGENT_WALLET_ADDRESS` | burner address (also the x402 `payTo`) |
 | `DARKNAV_ORACLE_LOG_ADDRESS` | from step 3 |
 | `GEMINI_API_KEY` | optional, AI-written dossier summaries (mark Sensitive) |
+| `GEMINI_BACKUP_KEYS` | optional, comma-separated spare keys (mark Sensitive) |
 | `AGENT_PRIVATE_KEY` | burner key (mark Sensitive) |
 | `CRON_SECRET` | random string, command below (mark Sensitive) |
 

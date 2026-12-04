@@ -13,7 +13,7 @@ import { buildSectorBenchmarks, computeCompValuationAnchor } from "../src/lib/co
 import { buildSecFilingUrl, isMatchingSecEntity } from "../src/lib/catalysts";
 import { INDEX_TO_VERDICT, VERDICT_INDEX } from "../src/lib/oracle-abi";
 import { buildX402Challenge, parseX402PaymentHeader, settleX402Payment } from "../src/lib/x402";
-import { usesOnlyKnownNumbers } from "../src/lib/research-agent";
+import { tryOptionalFreeLlmSynthesis, usesOnlyKnownNumbers } from "../src/lib/research-agent";
 import { errorMessage } from "../src/lib/api";
 import { getConfiguredBuilderCode } from "../src/lib/builder-code";
 import { isAuthorizedCronRequest } from "../src/lib/autonomous-runner";
@@ -366,4 +366,28 @@ test("LLM summaries with numbers absent from the facts are rejected", () => {
   const facts = "DEX spot $116.84, depth $111,269, spread -0.06%";
   assert.equal(usesOnlyKnownNumbers("Spot $116.84 with $111269 depth (-0.06%)", facts), true);
   assert.equal(usesOnlyKnownNumbers("Spot is about $117", facts), false);
+});
+
+test("Gemini backup keys are tried in order when a key fails", async () => {
+  const realFetch = globalThis.fetch;
+  const saved = { ...process.env };
+  delete process.env.GROQ_API_KEY;
+  process.env.GEMINI_API_KEY = "first";
+  process.env.GEMINI_BACKUP_KEYS = " second , third ";
+  const used: string[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    const key = (init?.headers as Record<string, string>)["x-goog-api-key"];
+    used.push(key);
+    if (key === "first") return new Response("quota", { status: 429 });
+    if (key === "second") throw new Error("timeout");
+    return Response.json({ candidates: [{ content: { parts: [{ text: "Tracks NAV" }] } }] });
+  }) as typeof fetch;
+  try {
+    const out = await tryOptionalFreeLlmSynthesis("facts", { name: "Anthropic", symbol: "ANTc" }, "headline");
+    assert.equal(out.enhanced, true);
+    assert.deepEqual(used, ["first", "second", "third"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    process.env = saved;
+  }
 });

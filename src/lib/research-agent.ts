@@ -140,14 +140,16 @@ export function usesOnlyKnownNumbers(text: string, facts: string): boolean {
 const withVerifiedData = (summary: string, verified: string) =>
   `AI summary:\n${summary}\n\nVerified data:\n\n${verified}`;
 
-async function tryOptionalFreeLlmSynthesis(
+export async function tryOptionalFreeLlmSynthesis(
   fallbackNarrative: string,
-  stock: EnrichedB20Stock,
+  stock: Pick<EnrichedB20Stock, "name" | "symbol">,
   headline: string
 ): Promise<{ narrative: string; enhanced: boolean }> {
   const groqKey = process.env.GROQ_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!groqKey && !geminiKey) {
+  const geminiKeys = [process.env.GEMINI_API_KEY, ...(process.env.GEMINI_BACKUP_KEYS ?? "").split(",")]
+    .map((k) => k?.trim())
+    .filter((k): k is string => Boolean(k));
+  if (!groqKey && !geminiKeys.length) {
     return { narrative: fallbackNarrative, enhanced: false };
   }
 
@@ -178,28 +180,34 @@ async function tryOptionalFreeLlmSynthesis(
       }
     }
 
-    if (geminiKey) {
+  } catch {
+    // Groq failed; try Gemini
+  }
+
+  // Backup keys are used only when the one before fails (quota, revoked key, timeout).
+  for (const key of geminiKeys) {
+    try {
       const res = await fetch(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
           }),
           signal: AbortSignal.timeout(6000),
         }
       );
-      if (res.ok) {
-        const json = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text && usesOnlyKnownNumbers(text, prompt)) return { narrative: withVerifiedData(text, fallbackNarrative), enhanced: true };
-      }
+      if (!res.ok) continue;
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text && usesOnlyKnownNumbers(text, prompt)) return { narrative: withVerifiedData(text, fallbackNarrative), enhanced: true };
+      break;
+    } catch {
+      // Try the next key, then fall back to the deterministic narrative
     }
-  } catch {
-    // Fall back cleanly to deterministic narrative
   }
 
   return { narrative: fallbackNarrative, enhanced: false };
