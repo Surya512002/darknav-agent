@@ -5,15 +5,12 @@ import {
   Activity,
   AlertTriangle,
   Bot,
-  CheckCircle2,
   Code2,
-  Copy,
   ExternalLink,
   FileText,
   Layers,
   RefreshCw,
   Search,
-  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -29,7 +26,6 @@ import type {
   SwapCalldataResult,
 } from "@/lib/types";
 import type { SpreadReport } from "@/lib/spread-scanner";
-import { currentCampaignDay, type DailyXPost } from "@/lib/x-content";
 import { createPublicClient, createWalletClient, custom, parseAbi } from "viem";
 import { base, baseSepolia } from "viem/chains";
 import { evaluateOrderGuardrail } from "@/lib/dex-liquidity";
@@ -59,7 +55,7 @@ interface Props {
   initialBuilderCode: string;
 }
 
-type ActiveTab = "radar" | "dossier" | "basket" | "xpost";
+type ActiveTab = "radar" | "dossier" | "basket";
 
 function fmtUsd(val: number | null | undefined, digits = 2): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return "—";
@@ -177,11 +173,6 @@ export default function DarkNavTerminal({
   const [verifyNetwork, setVerifyNetwork] = useState<"base" | "base-sepolia">("base");
   const [verifyResult, setVerifyResult] = useState<string | null>(null);
 
-  // X Post state
-  const [xDay, setXDay] = useState(() => currentCampaignDay());
-  const [xPost, setXPost] = useState<DailyXPost | null>(null);
-  const [copiedX, setCopiedX] = useState(false);
-
   // Spread scanner, sector benchmarks, wallet, guardrail simulator & execution state
   const [spreads, setSpreads] = useState<SpreadReport | null>(null);
   const [sectors, setSectors] = useState<SectorBenchmark[]>([]);
@@ -289,16 +280,6 @@ export default function DarkNavTerminal({
     [activeBuilderCode]
   );
 
-  const loadXPost = useCallback(async (day: number) => {
-    setXDay(day);
-    try {
-      setXPost(await apiJson<DailyXPost>(`/api/x-post?day=${day}`));
-    } catch (err) {
-      setXPost(null);
-      setNotice(`X post generator failed: ${errText(err)}`);
-    }
-  }, []);
-
   const mounted = useRef(false);
   useEffect(() => {
     if (mounted.current) return;
@@ -314,7 +295,6 @@ export default function DarkNavTerminal({
       150,
       saved || undefined
     );
-    void loadXPost(currentCampaignDay());
     void loadSpreads();
     void loadSectors();
     if (initialOracleAddress && /^0x[a-fA-F0-9]{40}$/.test(initialOracleAddress)) {
@@ -330,7 +310,6 @@ export default function DarkNavTerminal({
   }, [
     loadDossier,
     runBasketPlan,
-    loadXPost,
     loadSpreads,
     loadSectors,
     initialOracleAddress,
@@ -605,17 +584,6 @@ export default function DarkNavTerminal({
     }
   };
 
-  const copyXText = async () => {
-    if (!xPost) return;
-    try {
-      await navigator.clipboard.writeText(xPost.postText);
-      setCopiedX(true);
-      setTimeout(() => setCopiedX(false), 1800);
-    } catch {
-      setNotice("Clipboard blocked by the browser; select the post text and copy manually.");
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#060913] text-slate-100">
       {/* Top Compliance Banner */}
@@ -754,7 +722,6 @@ export default function DarkNavTerminal({
             { id: "radar", label: "1. Pre-IPO & Dark-NAV Radar", icon: Activity },
             { id: "dossier", label: `2. Agent Dossier (${selectedSymbol})`, icon: FileText },
             { id: "basket", label: "3. Guarded Basket & ERC-8021", icon: Layers },
-            { id: "xpost", label: "4. Daily X Content (Build in Public)", icon: Send },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -1743,90 +1710,6 @@ export default function DarkNavTerminal({
                   </pre>
                 )}
               </div>
-            </div>
-          </section>
-        )}
-
-        {/* TAB 4: X CONTENT GENERATOR */}
-        {activeTab === "xpost" && (
-          <section className="grid gap-4 lg:grid-cols-3">
-            <div className="rounded-xl border border-slate-800 bg-[#0c1324] p-5 lg:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold text-white">
-                    Daily Build-in-Public X Post Generator (\$6,000 Award)
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Auto-fills today&apos;s live Base `ANTc` / `SPCXc` / `CBRSc` metrics and
-                    tags `@buildonbase`.
-                  </p>
-                </div>
-                <select
-                  value={xDay}
-                  onChange={(e) => void loadXPost(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-[#070b16] px-3 py-1.5 text-xs text-white"
-                >
-                  {Array.from({ length: 14 }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      Day {d} / 14
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {xPost && (
-                <div className="mt-4 space-y-3">
-                  <div className="text-xs font-medium text-blue-300">{xPost.theme}</div>
-                  <pre className="whitespace-pre-wrap rounded-lg border border-slate-800 bg-[#070b16] p-4 font-sans text-xs leading-relaxed text-slate-100">
-                    {xPost.postText}
-                  </pre>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-400">
-                      {xPost.characterCount} characters
-                      {xPost.characterCount > 280 && " (over 280: needs X Premium or a 2-post thread)"}
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={copyXText}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-                      >
-                        {copiedX ? (
-                          <>
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                            Copied!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy Post
-                          </>
-                        )}
-                      </button>
-                      <a
-                        href={`https://x.com/intent/tweet?text=${encodeURIComponent(
-                          xPost.postText
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0052FF] px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-600"
-                      >
-                        <Send className="h-3.5 w-3.5" />
-                        Post on X
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-[#0c1324] p-5 text-xs space-y-3">
-              <h3 className="font-semibold text-white">Build-in-Public Checklist</h3>
-              <ul className="space-y-2 text-slate-300">
-                <li>1. Post 1 short update daily on X tagging `@buildonbase`.</li>
-                <li>2. Attach a 20-second screen recording or terminal screenshot.</li>
-                <li>3. Register your Builder Code and include it in your submission form.</li>
-                <li>4. Record a 2-minute Loom demo before Dec 12, 11:59 PM UTC.</li>
-              </ul>
             </div>
           </section>
         )}

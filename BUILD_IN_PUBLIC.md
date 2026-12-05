@@ -2,7 +2,7 @@
 
 Goal: Post 1 crisp update every day tagging `@buildonbase` with a short screenshot or 15–30s clip to compete for the **$6,000 Build-in-Public Award** alongside **Agentic Stock Finance ($21,000)**.
 
-You can also generate today's live-metric post directly inside the app's **4. Daily X Content** tab or via `GET /api/x-post?day=1`.
+To generate today's live-metric post, run `npm run xpost`.
 
 ## Day-by-Day Roadmap
 

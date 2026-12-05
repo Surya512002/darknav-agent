@@ -45,7 +45,6 @@ Existing stock agents focus on `AAPL`/`NVDA`/`TSLA` using TradFi feeds that retu
 | `GET /api/x402/research/[symbol]` | Paid/preview x402 dossier endpoint (`$0.01 USDC`) |
 | `GET /api/x402/spreads` | Paid/preview x402 spread scanner endpoint (`$0.02 USDC`) |
 | `GET /api/agent-manifest` | Discovery manifest for Bankr / MCP / A2A agents |
-| `GET /api/x-post?day=N` | Live-telemetry Build-in-Public X post generator (Days 1–14) |
 
 ## Quickstart
 
