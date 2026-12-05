@@ -63,5 +63,3 @@ npm run x402-demo
 npm run build
 npm run deploy:oracle   # compile + cost estimate; add -- --broadcast to deploy
 ```
-
-See [SUBMISSION.md](SUBMISSION.md) for the 2-minute Loom walkthrough script and Base Stocks Maxxing submission checklist.
