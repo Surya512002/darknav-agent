@@ -200,9 +200,21 @@ export async function tryOptionalFreeLlmSynthesis(
       );
       if (!res.ok) continue;
       const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{
+          finishReason?: string;
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+        }>;
       };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      const candidate = json.candidates?.[0];
+      // A reply can be split across parts; one that stopped early is not shown at all.
+      const text =
+        candidate?.finishReason && candidate.finishReason !== "STOP"
+          ? undefined
+          : candidate?.content?.parts
+              ?.filter((p) => !p.thought)
+              .map((p) => p.text ?? "")
+              .join("")
+              .trim();
       if (text && usesOnlyKnownNumbers(text, prompt)) return { narrative: withVerifiedData(text, fallbackNarrative), enhanced: true };
       break;
     } catch {

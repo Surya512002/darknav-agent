@@ -10,7 +10,6 @@
     "lint": "next lint",
     "agent": "tsx --env-file-if-exists=.env.local scripts/agent-loop.ts",
     "x402-demo": "tsx --env-file-if-exists=.env.local scripts/x402-client-demo.ts",
-    "xpost": "tsx --env-file-if-exists=.env.local scripts/generate-x-post.ts",
     "test": "tsx --test tests/*.test.ts",
     "deploy:oracle": "tsx --env-file-if-exists=.env.local scripts/deploy-oracle.ts"
   },

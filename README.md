@@ -54,13 +54,12 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Run tests, autonomous agent loop, x402 demo, X post generator, and production build:
+Run tests, autonomous agent loop, x402 demo, and production build:
 
 ```bash
 npm test
 npm run agent
 npm run x402-demo
-npm run xpost
 npm run build
 npm run deploy:oracle   # compile + cost estimate; add -- --broadcast to deploy
 ```

@@ -17,7 +17,6 @@ import { tryOptionalFreeLlmSynthesis, usesOnlyKnownNumbers } from "../src/lib/re
 import { errorMessage } from "../src/lib/api";
 import { getConfiguredBuilderCode } from "../src/lib/builder-code";
 import { isAuthorizedCronRequest } from "../src/lib/autonomous-runner";
-import { currentCampaignDay, generateDailyXPost } from "../src/lib/x-content";
 import type { EnrichedB20Stock } from "../src/lib/types";
 
 const paymentHeader = (overrides: Record<string, unknown> = {}) =>
@@ -315,26 +314,11 @@ test("SEC EDGAR helper builds direct archive URLs and filters lookalike LP funds
   );
 });
 
-test("Oracle verdict enums map symmetrically and all 14 daily X posts render cleanly", () => {
+test("Oracle verdict enums map symmetrically and cron auth fails closed", () => {
   for (const [verdict, idx] of Object.entries(VERDICT_INDEX)) {
     assert.equal(INDEX_TO_VERDICT[idx], verdict);
   }
 
-  const stats = {
-    totalTokens: 478,
-    darkNavCount: 464,
-    chainlinkFeedCount: 13,
-    nonOneMultiplierCount: 13,
-  };
-  for (let day = 1; day <= 14; day++) {
-    const post = generateDailyXPost(day, [], stats);
-    assert.equal(post.dayNumber, day);
-    assert.ok(post.postText.includes("@buildonbase"), `Day ${day} missing @buildonbase`);
-    assert.ok(post.characterCount > 100 && post.characterCount <= 750);
-  }
-
-  assert.equal(currentCampaignDay(new Date("2026-12-04T12:00:00Z")), 7);
-  assert.equal(currentCampaignDay(new Date("2027-01-01T00:00:00Z")), 14);
   assert.equal(isAuthorizedCronRequest(null, undefined), true);
   assert.equal(isAuthorizedCronRequest(null, undefined, true), false);
   assert.equal(isAuthorizedCronRequest("Bearer my-secret", "my-secret"), true);
@@ -386,6 +370,31 @@ test("Gemini backup keys are tried in order when a key fails", async () => {
     const out = await tryOptionalFreeLlmSynthesis("facts", { name: "Anthropic", symbol: "ANTc" }, "headline");
     assert.equal(out.enhanced, true);
     assert.deepEqual(used, ["first", "second", "third"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    process.env = saved;
+  }
+});
+
+test("Gemini replies split across parts are joined, and early-stopped replies are dropped", async () => {
+  const realFetch = globalThis.fetch;
+  const saved = { ...process.env };
+  delete process.env.GROQ_API_KEY;
+  delete process.env.GEMINI_BACKUP_KEYS;
+  process.env.GEMINI_API_KEY = "k";
+  let finishReason = "STOP";
+  globalThis.fetch = (async () =>
+    Response.json({
+      candidates: [
+        { finishReason, content: { parts: [{ text: "hidden", thought: true }, { text: "Tracks " }, { text: "NAV closely" }] } },
+      ],
+    })) as typeof fetch;
+  const run = () => tryOptionalFreeLlmSynthesis("facts", { name: "Anthropic", symbol: "ANTc" }, "headline");
+  try {
+    const out = await run();
+    assert.ok(out.narrative.startsWith("AI summary:\nTracks NAV closely\n"));
+    finishReason = "MAX_TOKENS";
+    assert.deepEqual(await run(), { narrative: "facts", enhanced: false });
   } finally {
     globalThis.fetch = realFetch;
     process.env = saved;
